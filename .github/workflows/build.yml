@@ -2,6 +2,11 @@ name: Build patched MiXplorer
 
 on:
   workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "Optional direct link to the original MiXplorer APK (used only if no APK is in the repo)"
+        required: false
+        default: ""
   push:
     branches: [main, master]
     paths:
@@ -34,14 +39,24 @@ jobs:
 
       - name: Find source APK
         id: src
+        env:
+          APK_URL: ${{ github.event.inputs.apk_url }}
         run: |
+          echo "Repository files:"
+          find . -path ./.git -prune -o -type f -print | head -50
           APK=$(find . -name '*.apk' -not -path './build/*' -not -path './work/*' | head -n 1)
+          if [ -z "$APK" ] && [ -n "$APK_URL" ]; then
+            echo "No APK in the repo, downloading from the given link"
+            mkdir -p apk
+            curl -fL --retry 3 -o apk/source.apk "$APK_URL"
+            APK=apk/source.apk
+          fi
           if [ -z "$APK" ]; then
-            echo "::error::APK not found in the repository. Upload MiXplorer_6.71.15_Silver_armeabi-v7a.apk to the apk/ folder (or the repo root) and run again."
+            echo "::error::APK not found. Either upload the .apk to the repo (apk/ folder), or run the workflow again and paste a direct link to the APK into the apk_url field."
             exit 1
           fi
+          ls -la "$APK"
           echo "apk=$APK" >> "$GITHUB_OUTPUT"
-          echo "Source: $APK"
 
       - name: Decode APK
         run: java -jar tools/apktool.jar d -f -o work "${{ steps.src.outputs.apk }}"
