@@ -10,7 +10,7 @@ on:
   push:
     branches: [main, master]
     paths:
-      - "patch.py"
+      - "**/patch.py"
       - "apk/**"
       - ".github/workflows/build.yml"
 
@@ -22,6 +22,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Unpack uploaded zip (if the archive itself was uploaded)
+        run: |
+          for z in ./*.zip; do
+            if [ -f "$z" ]; then
+              echo "Unpacking $z"
+              unzip -o -q "$z" -x '.github/*' || true
+            fi
+          done
 
       - uses: actions/setup-java@v4
         with:
@@ -62,7 +71,13 @@ jobs:
         run: java -jar tools/apktool.jar d -f -o work "${{ steps.src.outputs.apk }}"
 
       - name: Apply patch
-        run: python3 patch.py work
+        run: |
+          PATCH=$(find . -name patch.py -not -path './work/*' | head -n 1)
+          if [ -z "$PATCH" ]; then
+            echo "::error::patch.py not found in the repository"
+            exit 1
+          fi
+          python3 "$PATCH" work
 
       - name: Build APK
         run: java -jar tools/apktool.jar b work -o build/MiXplorer-strip-unsigned.apk
